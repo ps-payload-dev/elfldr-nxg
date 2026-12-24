@@ -17,9 +17,12 @@ along with this program; see the file COPYING. If not, see
 
 #include <elf.h>
 #include <errno.h>
+#include <signal.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/sysctl.h>
 
 #include "elfldr.h"
@@ -311,4 +314,23 @@ elfldr_find_pid(const char *name) {
   mem_free(buf);
 
   return pid;
+}
+
+/* Restore default dispositions and an empty mask so a spawned payload does not
+ * inherit the loader's ignored signals. */
+void
+elfldr_reset_signals(void) {
+  struct sigaction sa;
+  sigset_t mask;
+
+  memset(&sa, 0, sizeof(sa));
+  sa.sa_handler = SIG_DFL;
+  for(int sig = 1; sig < NSIG; sig++) {
+    if(sig != SIGKILL && sig != SIGSTOP) {
+      syscall(SYS_sigaction, sig, &sa, 0);
+    }
+  }
+
+  sigemptyset(&mask);
+  syscall(SYS_sigprocmask, SIG_SETMASK, &mask, 0);
 }

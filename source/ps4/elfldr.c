@@ -617,6 +617,7 @@ elfldr_rfork_entry(void *arg) {
     LOG_PERROR("sched_setscheduler");
   }
 
+  elfldr_reset_signals();
   execve(SceSpZeroConf, argv, 0);
 
   LOG_PERROR("execve");

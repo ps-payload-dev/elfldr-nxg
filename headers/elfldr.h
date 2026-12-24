@@ -63,6 +63,7 @@ int elfldr_set_environ(pid_t pid, char *const envp[]);
 int elfldr_set_procname(pid_t pid, const char *name);
 int elfldr_set_stdio(pid_t pid, int stdio);
 int elfldr_set_heap_size(pid_t pid, ssize_t size);
+void elfldr_reset_signals(void);
 
 #ifdef __cplusplus
 }

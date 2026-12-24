@@ -32,6 +32,7 @@ along with this program; see the file COPYING. If not, see
 
 #include "log.h"
 #include "containers.h"
+#include "elfldr.h"
 #include "mem.h"
 #include "selfldr.h"
 
@@ -140,6 +141,7 @@ selfldr_rfork_entry(void *ctx) {
     return 0;
   }
 
+  elfldr_reset_signals();
   execve(path, args->argv, envp);
   LOG_PERROR("execve");
 
