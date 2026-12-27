@@ -143,6 +143,23 @@ elfldr_relocate_symbol(elfldr_ctx_t *ctx, const Elf64_Shdr *shdr, size_t shnum,
   return 0;
 }
 
+static int
+elfldr_page_prot(const Elf64_Phdr *phdr, int phnum, size_t page) {
+  int prot = -1;
+
+  for(int i = 0; i < phnum; i++) {
+    if(phdr[i].p_type != PT_LOAD || phdr[i].p_memsz == 0
+       || page < TRUNC_PG(phdr[i].p_vaddr)
+       || page >= ROUND_PG(phdr[i].p_vaddr + phdr[i].p_memsz)) {
+      continue;
+    }
+
+    prot = (prot == -1 ? 0 : prot) | PFLAGS(phdr[i].p_flags);
+  }
+
+  return prot;
+}
+
 intptr_t
 elfldr_load(pid_t pid, const uint8_t *elf) {
   Elf64_Ehdr *ehdr = (Elf64_Ehdr *)elf;
@@ -243,15 +260,22 @@ elfldr_load(pid_t pid, const uint8_t *elf) {
     error = 1;
   }
 
-  for(int i = 0; i < ehdr->e_phnum && !error; i++) {
-    if(phdr[i].p_type != PT_LOAD || phdr[i].p_memsz == 0) {
+  for(size_t start = min_vaddr, end; start < max_vaddr && !error;
+      start = end) {
+    int page_prot = elfldr_page_prot(phdr, ehdr->e_phnum, start);
+
+    end = start + PAGE_SIZE;
+    while(end < max_vaddr
+          && elfldr_page_prot(phdr, ehdr->e_phnum, end) == page_prot) {
+      end += PAGE_SIZE;
+    }
+
+    if(page_prot == -1) {
       continue;
     }
-    uintptr_t segment_start = TRUNC_PG(phdr[i].p_vaddr);
-    uintptr_t segment_end = ROUND_PG(phdr[i].p_vaddr + phdr[i].p_memsz);
-    intptr_t address = ctx.base_addr + segment_start - ctx.min_vaddr;
-    if(pt_mprotect(pid, address, segment_end - segment_start,
-                   PFLAGS(phdr[i].p_flags))) {
+
+    if(pt_mprotect(pid, ctx.base_addr + start - ctx.min_vaddr, end - start,
+                   page_prot)) {
       LOG_PT_PERROR(pid, "pt_mprotect");
       error = 1;
     }
